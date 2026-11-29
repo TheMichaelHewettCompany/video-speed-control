@@ -6,8 +6,12 @@ on:
 jobs:
   release:
     name: Release
-    # The repo variable `CI_RUNNER` picks the runner, and blank means `ubuntu-latest`.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # This job is short and starts no Docker stack, so the repo variable `CI_QUICK_RUNNER` picks its
+    # runner. It holds `quick`, the label of `gh-agent-runner-quick`, a second self-hosted runner on
+    # `mdevbox` that takes only short jobs, so this job starts while a long job holds `CI_RUNNER`. A
+    # blank `CI_QUICK_RUNNER` falls back to `CI_RUNNER`, which holds `gh-agent-runner`, and a blank
+    # `CI_RUNNER` means `ubuntu-latest`.
+    runs-on: ${{ vars.CI_QUICK_RUNNER || vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
 
@@ -16,11 +20,17 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         # version auto-detected from "packageManager" field in package.json
+        with:
+          # The default, `~/setup-pnpm`, is shared by both runners on `mdevbox`, which run as
+          # `gh-agent`, so one job's setup can replace pnpm while another job uses it. The tool cache
+          # is each runner's own folder.
+          dest: ${{ runner.tool_cache }}/setup-pnpm
 
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'pnpm'
+          # Both runners on `mdevbox` share the `gh-agent` pnpm store, so only a hosted runner caches it.
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
